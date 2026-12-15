@@ -39,7 +39,7 @@ python-task-tracker-cli/
 1. Clone this repository:
 
 ```bash
-git clone YOUR_REPOSITORY_URL
+git clone git clone https://github.com/bastyguerrero/python-task-tracker-cli.git
 ```
 
 2. Navigate into the project directory:
