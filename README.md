@@ -1,21 +1,24 @@
 # Python Task Tracker CLI
 
-A simple command-line task management application built with Python. This project allows users to create, view, complete, and delete tasks directly from their terminal.
+A command-line task management application built with Python. Create, view, search, complete, and delete tasks directly from your terminal.
 
 ## Features
 
 - Add new tasks
-- View all tasks
+- View all tasks in a formatted table
+- Search tasks by title (case-insensitive)
 - Mark tasks as completed
 - Delete tasks
+- View task statistics
 - Automatically save tasks using JSON
-- Persistent task storage
+- Validate task data before saving
 
 ## Technologies Used
 
 - Python 3
 - JSON
 - argparse
+- unittest
 - Git and GitHub
 
 ## Project Structure
@@ -24,6 +27,7 @@ A simple command-line task management application built with Python. This projec
 python-task-tracker-cli/
 ├── main.py
 ├── task_manager.py
+├── test_task_manager.py
 ├── README.md
 └── .gitignore
 ```
@@ -36,45 +40,61 @@ python-task-tracker-cli/
 
 ### Installation
 
-1. Clone this repository:
+Clone the repository:
 
 ```bash
 git clone https://github.com/bastyguerrero/python-task-tracker-cli.git
 ```
 
-2. Navigate into the project directory:
+Navigate into the project directory:
 
 ```bash
 cd python-task-tracker-cli
 ```
 
-### Usage
+## Usage
 
-Add a task:
+### Add a task
 
 ```bash
 python main.py add "Learn Python"
 ```
 
-View all tasks:
+### List all tasks
 
 ```bash
 python main.py list
 ```
 
-Complete a task:
+### Search tasks
+
+Search by a word or part of a task title:
+
+```bash
+python main.py search Python
+```
+
+Search is case-insensitive.
+
+### Complete a task
 
 ```bash
 python main.py complete 1
 ```
 
-Delete a task:
+### Delete a task
 
 ```bash
 python main.py delete 1
 ```
 
-Display available commands:
+### View task statistics
+
+```bash
+python main.py stats
+```
+
+### Display available commands
 
 ```bash
 python main.py --help
@@ -84,22 +104,24 @@ python main.py --help
 
 This project uses Python's built-in `unittest` framework.
 
-To run all automated tests, execute:
+Run all automated tests:
 
 ```bash
 python -m unittest -v
 ```
 
-The test suite checks:
+The test suite covers:
 
 - Task creation and retrieval
 - Task completion and deletion
-- Invalid and empty task titles
-- Invalid task IDs
+- Input validation
+- Task ID validation
 - Duplicate task IDs
 - Malformed task records
+- Case-insensitive task searching
+- Empty search queries
+- Task statistics
 - JSON loading and saving
-- Invalid saved data
 
 No additional testing dependencies are required.
 
@@ -109,15 +131,17 @@ No additional testing dependencies are required.
 - Command-line application development
 - JSON file handling
 - CRUD operations
+- Input validation
 - Exception handling
+- Unit testing
 - Version control using Git
 
 ## Future Improvements
 
 - Add task priorities
 - Add task deadlines
-- Search and filter tasks
-- Add automated unit tests
+- Filter tasks by completion status
+- Add automated GitHub Actions testing
 
 ## Author
 

@@ -1,38 +1,46 @@
-
 import argparse
 
 from task_manager import (
     add_task,
-    get_tasks,
     complete_task,
-    delete_task
+    delete_task,
+    get_task_stats,
+    get_tasks,
+    search_tasks,
 )
 
 
-def display_tasks():
-    """Display all tasks."""
-
-    tasks = get_tasks()
-
+def display_tasks(tasks, heading="TASK TRACKER"):
+    """Display tasks in a readable table."""
     if not tasks:
-        print("\nNo tasks found. Add your first task!")
+        print("\nNo tasks found.")
         return
 
-    print("\n========== TASK TRACKER ==========")
+    print(f"\n========== {heading} ==========")
+    print(f'{"ID":<6} {"STATUS":<10} TITLE')
+    print("-" * 50)
 
     for task in tasks:
         status = "DONE" if task["completed"] else "PENDING"
+        print(f'{task["id"]:<6} {status:<10} {task["title"]}')
 
-        print(
-            f'[{status}] #{task["id"]} - {task["title"]}'
-        )
+    print("-" * 50)
+    print(f"Tasks displayed: {len(tasks)}")
 
-    print("==================================")
+
+def display_stats():
+    """Display task statistics."""
+    stats = get_task_stats()
+
+    print("\n========== TASK STATISTICS ==========")
+    print(f'Total tasks:     {stats["total"]}')
+    print(f'Completed:       {stats["completed"]}')
+    print(f'Pending:         {stats["pending"]}')
+    print("=====================================")
 
 
 def create_parser():
     """Configure available CLI commands."""
-
     parser = argparse.ArgumentParser(
         description="A simple Python Task Tracker CLI."
     )
@@ -42,7 +50,6 @@ def create_parser():
         required=True
     )
 
-    # Add command
     add_parser = subparsers.add_parser(
         "add",
         help="Add a new task."
@@ -52,13 +59,11 @@ def create_parser():
         help="Title of the task."
     )
 
-    # List command
     subparsers.add_parser(
         "list",
         help="Display all tasks."
     )
 
-    # Complete command
     complete_parser = subparsers.add_parser(
         "complete",
         help="Mark a task as completed."
@@ -69,7 +74,6 @@ def create_parser():
         help="ID of the task."
     )
 
-    # Delete command
     delete_parser = subparsers.add_parser(
         "delete",
         help="Delete a task."
@@ -78,6 +82,20 @@ def create_parser():
         "id",
         type=int,
         help="ID of the task."
+    )
+
+    search_parser = subparsers.add_parser(
+        "search",
+        help="Search tasks by title."
+    )
+    search_parser.add_argument(
+        "query",
+        help="Text to search for in task titles."
+    )
+
+    subparsers.add_parser(
+        "stats",
+        help="Display task statistics."
     )
 
     return parser
@@ -90,12 +108,10 @@ def main():
     try:
         if args.command == "add":
             task = add_task(args.title)
-            print(
-                f'Task added successfully: #{task["id"]}'
-            )
+            print(f'Task added successfully: #{task["id"]}')
 
         elif args.command == "list":
-            display_tasks()
+            display_tasks(get_tasks())
 
         elif args.command == "complete":
             changed = complete_task(args.id)
@@ -108,6 +124,13 @@ def main():
         elif args.command == "delete":
             delete_task(args.id)
             print(f"Task #{args.id} deleted successfully.")
+
+        elif args.command == "search":
+            matching_tasks = search_tasks(args.query)
+            display_tasks(matching_tasks, heading="SEARCH RESULTS")
+
+        elif args.command == "stats":
+            display_stats()
 
     except (ValueError, RuntimeError) as error:
         parser.exit(1, f"Error: {error}\n")

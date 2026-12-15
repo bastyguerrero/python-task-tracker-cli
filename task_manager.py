@@ -16,7 +16,6 @@ def validate_task_title(title):
 
     if not title:
         raise ValueError("Task title cannot be empty.")
-
     if len(title) > MAX_TITLE_LENGTH:
         raise ValueError(
             f"Task title cannot exceed {MAX_TITLE_LENGTH} characters."
@@ -32,6 +31,19 @@ def validate_task_id(task_id):
 
     if task_id <= 0:
         raise ValueError("Task ID must be greater than zero.")
+
+
+def validate_search_query(query):
+    """Validate and normalize a task search query."""
+    if not isinstance(query, str):
+        raise ValueError("Search query must be a string.")
+
+    query = query.strip()
+
+    if not query:
+        raise ValueError("Search query cannot be empty.")
+
+    return query
 
 
 def validate_tasks(tasks):
@@ -147,6 +159,33 @@ def add_task(title):
 def get_tasks():
     """Return all tasks."""
     return load_tasks()
+
+
+def search_tasks(query):
+    """Find tasks whose titles contain the search query."""
+    query = validate_search_query(query)
+    tasks = load_tasks()
+    normalized_query = query.casefold()
+
+    return [
+        task for task in tasks
+        if normalized_query in task["title"].casefold()
+    ]
+
+
+def get_task_stats():
+    """Return total, completed, and pending task counts."""
+    tasks = load_tasks()
+
+    total = len(tasks)
+    completed = sum(task["completed"] for task in tasks)
+    pending = total - completed
+
+    return {
+        "total": total,
+        "completed": completed,
+        "pending": pending
+    }
 
 
 def complete_task(task_id):

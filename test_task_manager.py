@@ -9,9 +9,12 @@ from task_manager import (
     add_task,
     complete_task,
     delete_task,
+    get_task_stats,
     get_tasks,
     load_tasks,
     save_tasks,
+    search_tasks,
+    validate_search_query,
     validate_task_id,
     validate_task_title,
     validate_tasks,
@@ -22,10 +25,12 @@ class TestTaskManager(unittest.TestCase):
 
     def setUp(self):
         self.tasks = [
-            {"id": 1, "title": "Study Python", "completed": False}
+            {"id": 1, "title": "Study Python", "completed": False},
+            {"id": 2, "title": "Build a Website", "completed": True},
+            {"id": 3, "title": "Read a Book", "completed": False},
         ]
 
-    # Task creation tests
+    # Task creation and retrieval tests
 
     @patch("task_manager.save_tasks")
     @patch("task_manager.load_tasks")
@@ -45,7 +50,7 @@ class TestTaskManager(unittest.TestCase):
 
         tasks = get_tasks()
 
-        self.assertEqual(len(tasks), 1)
+        self.assertEqual(len(tasks), 3)
         self.assertEqual(tasks[0]["title"], "Study Python")
 
     def test_add_empty_task(self):
@@ -65,7 +70,7 @@ class TestTaskManager(unittest.TestCase):
     @patch("task_manager.save_tasks")
     @patch("task_manager.load_tasks")
     def test_complete_task(self, mock_load, mock_save):
-        mock_load.return_value = self.tasks.copy()
+        mock_load.return_value = [self.tasks[0].copy()]
 
         result = complete_task(1)
 
@@ -74,14 +79,10 @@ class TestTaskManager(unittest.TestCase):
 
     @patch("task_manager.save_tasks")
     @patch("task_manager.load_tasks")
-    def test_complete_already_completed_task(
-        self, mock_load, mock_save
-    ):
-        mock_load.return_value = [
-            {"id": 1, "title": "Study Python", "completed": True}
-        ]
+    def test_complete_already_completed_task(self, mock_load, mock_save):
+        mock_load.return_value = [self.tasks[1].copy()]
 
-        result = complete_task(1)
+        result = complete_task(2)
 
         self.assertFalse(result)
         mock_save.assert_not_called()
@@ -98,7 +99,7 @@ class TestTaskManager(unittest.TestCase):
     @patch("task_manager.save_tasks")
     @patch("task_manager.load_tasks")
     def test_delete_task(self, mock_load, mock_save):
-        mock_load.return_value = self.tasks.copy()
+        mock_load.return_value = [self.tasks[0].copy()]
 
         delete_task(1)
 
@@ -154,6 +155,88 @@ class TestTaskManager(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_tasks({"id": 1})
 
+    # Search tests
+
+    @patch("task_manager.load_tasks")
+    def test_search_tasks_partial_match(self, mock_load):
+        mock_load.return_value = self.tasks
+
+        results = search_tasks("Python")
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["id"], 1)
+
+    @patch("task_manager.load_tasks")
+    def test_search_tasks_case_insensitive(self, mock_load):
+        mock_load.return_value = self.tasks
+
+        results = search_tasks("pYtHoN")
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["title"], "Study Python")
+
+    @patch("task_manager.load_tasks")
+    def test_search_tasks_no_matches(self, mock_load):
+        mock_load.return_value = self.tasks
+
+        results = search_tasks("Gardening")
+
+        self.assertEqual(results, [])
+
+    @patch("task_manager.load_tasks")
+    def test_search_tasks_whitespace_is_trimmed(self, mock_load):
+        mock_load.return_value = self.tasks
+
+        results = search_tasks("  Python  ")
+
+        self.assertEqual(len(results), 1)
+
+    def test_reject_empty_search_query(self):
+        with self.assertRaises(ValueError):
+            validate_search_query("   ")
+
+    def test_reject_non_string_search_query(self):
+        with self.assertRaises(ValueError):
+            validate_search_query(123)
+
+    # Statistics tests
+
+    @patch("task_manager.load_tasks")
+    def test_task_stats_with_mixed_tasks(self, mock_load):
+        mock_load.return_value = self.tasks
+
+        stats = get_task_stats()
+
+        self.assertEqual(
+            stats,
+            {"total": 3, "completed": 1, "pending": 2}
+        )
+
+    @patch("task_manager.load_tasks")
+    def test_task_stats_with_no_tasks(self, mock_load):
+        mock_load.return_value = []
+
+        stats = get_task_stats()
+
+        self.assertEqual(
+            stats,
+            {"total": 0, "completed": 0, "pending": 0}
+        )
+
+    @patch("task_manager.load_tasks")
+    def test_task_stats_when_all_tasks_are_completed(self, mock_load):
+        mock_load.return_value = [
+            {"id": 1, "title": "First", "completed": True},
+            {"id": 2, "title": "Second", "completed": True},
+        ]
+
+        stats = get_task_stats()
+
+        self.assertEqual(
+            stats,
+            {"total": 2, "completed": 2, "pending": 0}
+        )
+
     # File persistence tests
 
     def test_save_and_load_tasks(self):
@@ -169,7 +252,10 @@ class TestTaskManager(unittest.TestCase):
     def test_load_invalid_json(self):
         with tempfile.TemporaryDirectory() as directory:
             temporary_file = Path(directory) / "tasks.json"
-            temporary_file.write_text("{invalid json", encoding="utf-8")
+            temporary_file.write_text(
+                "{invalid json",
+                encoding="utf-8"
+            )
 
             with patch("task_manager.DATA_FILE", temporary_file):
                 with self.assertRaises(RuntimeError):
