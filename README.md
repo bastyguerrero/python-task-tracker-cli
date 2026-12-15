@@ -80,6 +80,29 @@ Display available commands:
 python main.py --help
 ```
 
+## Running Tests
+
+This project uses Python's built-in `unittest` framework.
+
+To run all automated tests, execute:
+
+```bash
+python -m unittest -v
+```
+
+The test suite checks:
+
+- Task creation and retrieval
+- Task completion and deletion
+- Invalid and empty task titles
+- Invalid task IDs
+- Duplicate task IDs
+- Malformed task records
+- JSON loading and saving
+- Invalid saved data
+
+No additional testing dependencies are required.
+
 ## What I Learned
 
 - Python functions and modules

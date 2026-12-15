@@ -1,14 +1,83 @@
-
 import json
+import os
+import tempfile
 from pathlib import Path
 
-
 DATA_FILE = Path(__file__).parent / "tasks.json"
+MAX_TITLE_LENGTH = 120
+
+
+def validate_task_title(title):
+    """Validate and normalize a task title."""
+    if not isinstance(title, str):
+        raise ValueError("Task title must be a string.")
+
+    title = title.strip()
+
+    if not title:
+        raise ValueError("Task title cannot be empty.")
+
+    if len(title) > MAX_TITLE_LENGTH:
+        raise ValueError(
+            f"Task title cannot exceed {MAX_TITLE_LENGTH} characters."
+        )
+
+    return title
+
+
+def validate_task_id(task_id):
+    """Validate a task ID."""
+    if isinstance(task_id, bool) or not isinstance(task_id, int):
+        raise ValueError("Task ID must be an integer.")
+
+    if task_id <= 0:
+        raise ValueError("Task ID must be greater than zero.")
+
+
+def validate_tasks(tasks):
+    """Validate the structure and contents of task records."""
+    if not isinstance(tasks, list):
+        raise ValueError("Task data must be a list.")
+
+    seen_ids = set()
+    required_keys = {"id", "title", "completed"}
+
+    for index, task in enumerate(tasks):
+        if not isinstance(task, dict):
+            raise ValueError(
+                f"Task at position {index} must be an object."
+            )
+
+        if set(task.keys()) != required_keys:
+            raise ValueError(
+                f"Task at position {index} has invalid fields."
+            )
+
+        task_id = task["id"]
+        title = task["title"]
+        completed = task["completed"]
+
+        validate_task_id(task_id)
+
+        normalized_title = validate_task_title(title)
+        if normalized_title != title:
+            raise ValueError(
+                f"Task #{task_id} has an invalid title format."
+            )
+
+        if not isinstance(completed, bool):
+            raise ValueError(
+                f"Task #{task_id} must have a boolean completed value."
+            )
+
+        if task_id in seen_ids:
+            raise ValueError(f"Duplicate task ID: {task_id}.")
+
+        seen_ids.add(task_id)
 
 
 def load_tasks():
-    """Load tasks from the JSON file."""
-
+    """Load and validate tasks from the JSON file."""
     if not DATA_FILE.exists():
         return []
 
@@ -16,37 +85,46 @@ def load_tasks():
         with DATA_FILE.open("r", encoding="utf-8") as file:
             tasks = json.load(file)
 
-        if not isinstance(tasks, list):
-            raise ValueError("Invalid task data format.")
-
+        validate_tasks(tasks)
         return tasks
 
-    except (json.JSONDecodeError, OSError) as error:
+    except (json.JSONDecodeError, OSError, ValueError) as error:
         raise RuntimeError(f"Unable to load tasks: {error}") from error
 
 
 def save_tasks(tasks):
-    """Save tasks to the JSON file."""
+    """Validate and safely save tasks to the JSON file."""
+    validate_tasks(tasks)
+
+    temporary_path = None
 
     try:
-        with DATA_FILE.open("w", encoding="utf-8") as file:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=DATA_FILE.parent,
+            prefix=f".{DATA_FILE.name}.",
+            suffix=".tmp",
+            delete=False
+        ) as file:
+            temporary_path = Path(file.name)
             json.dump(tasks, file, indent=4)
 
+        os.replace(temporary_path, DATA_FILE)
+
     except OSError as error:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
         raise RuntimeError(f"Unable to save tasks: {error}") from error
 
 
 def add_task(title):
     """Add a new task."""
-
-    title = title.strip()
-
-    if not title:
-        raise ValueError("Task title cannot be empty.")
-
-    if len(title) > 120:
-        raise ValueError("Task title cannot exceed 120 characters.")
-
+    title = validate_task_title(title)
     tasks = load_tasks()
 
     new_id = max(
@@ -68,13 +146,12 @@ def add_task(title):
 
 def get_tasks():
     """Return all tasks."""
-
     return load_tasks()
 
 
 def complete_task(task_id):
     """Mark a task as completed."""
-
+    validate_task_id(task_id)
     tasks = load_tasks()
 
     for task in tasks:
@@ -91,7 +168,7 @@ def complete_task(task_id):
 
 def delete_task(task_id):
     """Delete a task."""
-
+    validate_task_id(task_id)
     tasks = load_tasks()
 
     updated_tasks = [
