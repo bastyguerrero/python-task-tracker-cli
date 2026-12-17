@@ -1,44 +1,35 @@
+
 # Python Task Tracker CLI
 
-A command-line task management application built with Python. Create, view, search, complete, and delete tasks directly from your terminal.
+A lightweight command-line task manager built with Python's standard library.
+
+The application allows users to create, view, search, complete, and delete tasks directly from their terminal. Task data is stored locally in a JSON file.
 
 ## Features
 
-- Add new tasks
-- View all tasks in a formatted table
-- Search tasks by title (case-insensitive)
-- Mark tasks as completed
-- Delete tasks
-- View task statistics
-- Automatically save tasks using JSON
-- Validate task data before saving
+- Add new tasks.
+- View all existing tasks.
+- Search tasks by title.
+- Mark tasks as completed.
+- Delete tasks by ID.
+- Display task statistics.
+- Store tasks using JSON persistence.
+- Validate task input and stored data.
+- Handle invalid input and file errors.
+- Run automated unit tests.
 
-## Technologies Used
+## Requirements
 
-- Python 3
-- JSON
-- argparse
-- unittest
-- Git and GitHub
+- Python 3.10 or newer.
+- No third-party runtime dependencies.
 
-## Project Structure
+Check your Python version:
 
-```text
-python-task-tracker-cli/
-├── main.py
-├── task_manager.py
-├── test_task_manager.py
-├── README.md
-└── .gitignore
+```bash
+python --version
 ```
 
-## Getting Started
-
-### Prerequisites
-
-- Python 3 installed on your computer.
-
-### Installation
+## Installation
 
 Clone the repository:
 
@@ -46,7 +37,7 @@ Clone the repository:
 git clone https://github.com/bastyguerrero/python-task-tracker-cli.git
 ```
 
-Navigate into the project directory:
+Navigate to the project directory:
 
 ```bash
 cd python-task-tracker-cli
@@ -54,24 +45,24 @@ cd python-task-tracker-cli
 
 ## Usage
 
+Run commands from the project directory.
+
 ### Add a task
 
 ```bash
 python main.py add "Learn Python"
 ```
 
-### List all tasks
+### View all tasks
 
 ```bash
 python main.py list
 ```
 
-### Search tasks
-
-Search by a word or part of a task title:
+### Search for a task
 
 ```bash
-python main.py search Python
+python main.py search python
 ```
 
 Search is case-insensitive.
@@ -94,55 +85,107 @@ python main.py delete 1
 python main.py stats
 ```
 
-### Display available commands
+### View available commands
 
 ```bash
 python main.py --help
 ```
 
-## Running Tests
+## Example Output
 
-This project uses Python's built-in `unittest` framework.
-
-Run all automated tests:
-
-```bash
-python -m unittest -v
+```text
+========== TASK TRACKER ==========
+ID     STATUS     TITLE
+--------------------------------------------------
+1      PENDING    Learn Python
+2      DONE       Read a book
+--------------------------------------------------
+Tasks displayed: 2
 ```
 
-The test suite covers:
+## Data Storage
 
-- Task creation and retrieval
-- Task completion and deletion
-- Input validation
-- Task ID validation
-- Duplicate task IDs
-- Malformed task records
-- Case-insensitive task searching
-- Empty search queries
-- Task statistics
-- JSON loading and saving
+Tasks are stored in a local JSON file named `tasks.json`.
 
-No additional testing dependencies are required.
+Example:
 
-## What I Learned
+```json
+[
+    {
+        "id": 1,
+        "title": "Learn Python",
+        "completed": false
+    },
+    {
+        "id": 2,
+        "title": "Read a book",
+        "completed": true
+    }
+]
+```
 
-- Python functions and modules
-- Command-line application development
-- JSON file handling
-- CRUD operations
-- Input validation
-- Exception handling
-- Unit testing
-- Version control using Git
+The application creates the file when tasks are first saved.
 
-## Future Improvements
+Keep `tasks.json` if you want to preserve your task data. It is excluded from Git by default.
 
-- Add task priorities
-- Add task deadlines
-- Filter tasks by completion status
-- Add automated GitHub Actions testing
+## Running Tests
 
-## Author
+Run the automated test suite:
 
-Created as a personal Python learning project.
+```bash
+python -m unittest discover -v
+```
+
+The tests cover:
+
+- Task creation.
+- Task validation.
+- Task completion.
+- Task deletion.
+- Task searching.
+- Task statistics.
+- JSON loading and saving.
+- Invalid and malformed data.
+- Missing files.
+
+## Project Structure
+
+```text
+python-task-tracker-cli/
+│
+├── .github/
+│   └── workflows/
+│       └── tests.yml
+│
+├── main.py
+├── task_manager.py
+├── test_task_manager.py
+├── README.md
+├── LICENSE
+└── .gitignore
+```
+
+### File Responsibilities
+
+| File | Responsibility |
+|---|---|
+| `main.py` | Command-line interface |
+| `task_manager.py` | Core task operations and JSON persistence |
+| `test_task_manager.py` | Automated unit tests |
+| `README.md` | Project documentation |
+| `.gitignore` | Files excluded from Git |
+| `.github/workflows/tests.yml` | Automated testing |
+
+## Design Notes
+
+- Task IDs must be positive integers.
+- Task titles cannot be empty.
+- Task titles have a maximum length of 120 characters.
+- Search is case-insensitive.
+- Completing an already completed task does not save unnecessary changes.
+- JSON data is validated before being used.
+- File updates use a temporary file before replacement.
+
+## License
+
+This project is distributed under the MIT License. See [LICENSE](LICENSE).

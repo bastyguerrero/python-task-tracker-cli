@@ -1,13 +1,17 @@
+
 # Python cache files
 __pycache__/
 *.py[cod]
+
+# Local task data
+tasks.json
+
+# Temporary files
+.*.tmp
 
 # Virtual environments
 .venv/
 venv/
 
-# VS Code settings
-.vscode/
-
-# Personal task data
-tasks.json
+# Testing cache
+.pytest_cache/

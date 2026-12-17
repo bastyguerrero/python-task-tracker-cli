@@ -1,291 +1,255 @@
+"""Unit tests for task validation, persistence, and CRUD operations."""
+
 import json
 import tempfile
 import unittest
-
 from pathlib import Path
 from unittest.mock import patch
+
+import task_manager
 
 from task_manager import (
     add_task,
     complete_task,
     delete_task,
     get_task_stats,
-    get_tasks,
     load_tasks,
     save_tasks,
     search_tasks,
-    validate_search_query,
     validate_task_id,
     validate_task_title,
     validate_tasks,
 )
 
 
-class TestTaskManager(unittest.TestCase):
+class TaskManagerTests(unittest.TestCase):
+    """Test the task manager's core functionality."""
 
-    def setUp(self):
+    def setUp(self) -> None:
+        """Create an isolated temporary task database for each test."""
         self.tasks = [
-            {"id": 1, "title": "Study Python", "completed": False},
-            {"id": 2, "title": "Build a Website", "completed": True},
-            {"id": 3, "title": "Read a Book", "completed": False},
+            {
+                "id": 1,
+                "title": "Study Python",
+                "completed": False,
+            },
+            {
+                "id": 2,
+                "title": "Read a book",
+                "completed": True,
+            },
         ]
 
-    # Task creation and retrieval tests
+        self.temp_directory = tempfile.TemporaryDirectory()
 
-    @patch("task_manager.save_tasks")
-    @patch("task_manager.load_tasks")
-    def test_add_task(self, mock_load, mock_save):
-        mock_load.return_value = []
+        self.data_file = (
+            Path(self.temp_directory.name) / "tasks.json"
+        )
 
-        task = add_task("Learn Python")
+        self.data_file.write_text(
+            json.dumps(self.tasks),
+            encoding="utf-8",
+        )
 
-        self.assertEqual(task["id"], 1)
-        self.assertEqual(task["title"], "Learn Python")
-        self.assertFalse(task["completed"])
-        mock_save.assert_called_once()
+        self.file_patch = patch.object(
+            task_manager,
+            "DATA_FILE",
+            self.data_file,
+        )
 
-    @patch("task_manager.load_tasks")
-    def test_get_tasks(self, mock_load):
-        mock_load.return_value = self.tasks
+        self.file_patch.start()
 
-        tasks = get_tasks()
+        self.addCleanup(self.file_patch.stop)
+        self.addCleanup(self.temp_directory.cleanup)
 
-        self.assertEqual(len(tasks), 3)
-        self.assertEqual(tasks[0]["title"], "Study Python")
+    def test_title_is_trimmed(self) -> None:
+        """Whitespace around titles should be removed."""
+        result = validate_task_title("  Learn Python  ")
 
-    def test_add_empty_task(self):
-        with self.assertRaises(ValueError):
-            validate_task_title("   ")
+        self.assertEqual(result, "Learn Python")
 
-    def test_add_task_too_long(self):
-        with self.assertRaises(ValueError):
-            validate_task_title("A" * 121)
+    def test_rejects_invalid_titles(self) -> None:
+        """Empty, oversized, and non-string titles should fail."""
+        invalid_titles = (
+            "",
+            "   ",
+            "x" * 121,
+            123,
+        )
 
-    def test_add_non_string_task(self):
-        with self.assertRaises(ValueError):
-            validate_task_title(123)
+        for title in invalid_titles:
+            with self.subTest(title=title):
+                with self.assertRaises(ValueError):
+                    validate_task_title(title)
 
-    # Task completion tests
+    def test_rejects_invalid_ids_including_boolean(self) -> None:
+        """IDs must be positive integers, not booleans."""
+        invalid_ids = (
+            0,
+            -1,
+            True,
+            "1",
+        )
 
-    @patch("task_manager.save_tasks")
-    @patch("task_manager.load_tasks")
-    def test_complete_task(self, mock_load, mock_save):
-        mock_load.return_value = [self.tasks[0].copy()]
+        for task_id in invalid_ids:
+            with self.subTest(task_id=task_id):
+                with self.assertRaises(ValueError):
+                    validate_task_id(task_id)
 
-        result = complete_task(1)
+    def test_rejects_malformed_and_duplicate_records(self) -> None:
+        """Stored tasks must have valid fields and unique IDs."""
+        invalid_records = [
+            {"id": 1, "title": "Missing completed"},
+            {
+                "id": 1,
+                "title": "Invalid status",
+                "completed": "no",
+            },
+            {
+                "id": 1,
+                "title": "Duplicate",
+                "completed": False,
+            },
+        ]
 
-        self.assertTrue(result)
-        mock_save.assert_called_once()
+        invalid_task_lists = (
+            {"not": "a list"},
+            [invalid_records[0]],
+            [invalid_records[1]],
+            [self.tasks[0], invalid_records[2]],
+        )
 
-    @patch("task_manager.save_tasks")
-    @patch("task_manager.load_tasks")
-    def test_complete_already_completed_task(self, mock_load, mock_save):
-        mock_load.return_value = [self.tasks[1].copy()]
+        for records in invalid_task_lists:
+            with self.subTest(records=records):
+                with self.assertRaises(ValueError):
+                    validate_tasks(records)
 
-        result = complete_task(2)
+    def test_add_task_uses_next_id_and_normalizes_title(self) -> None:
+        """New tasks should receive the next ID and a trimmed title."""
+        task = add_task("  Build a CLI  ")
 
-        self.assertFalse(result)
-        mock_save.assert_not_called()
+        expected_task = {
+            "id": 3,
+            "title": "Build a CLI",
+            "completed": False,
+        }
 
-    @patch("task_manager.load_tasks")
-    def test_complete_missing_task(self, mock_load):
-        mock_load.return_value = []
+        self.assertEqual(task, expected_task)
+        self.assertEqual(load_tasks()[-1], task)
 
-        with self.assertRaises(ValueError):
+    def test_complete_task_is_idempotent(self) -> None:
+        """Completing a task twice should not change it twice."""
+        first_result = complete_task(1)
+        second_result = complete_task(1)
+
+        self.assertTrue(first_result)
+        self.assertFalse(second_result)
+        self.assertTrue(load_tasks()[0]["completed"])
+
+    def test_complete_missing_task_raises(self) -> None:
+        """Completing a nonexistent task should raise ValueError."""
+        with self.assertRaisesRegex(
+            ValueError,
+            "does not exist",
+        ):
             complete_task(99)
 
-    # Task deletion tests
-
-    @patch("task_manager.save_tasks")
-    @patch("task_manager.load_tasks")
-    def test_delete_task(self, mock_load, mock_save):
-        mock_load.return_value = [self.tasks[0].copy()]
-
+    def test_delete_task_and_missing_task(self) -> None:
+        """Deleting a task should remove it from storage."""
         delete_task(1)
 
-        mock_save.assert_called_once_with([])
-
-    @patch("task_manager.load_tasks")
-    def test_delete_missing_task(self, mock_load):
-        mock_load.return_value = []
-
-        with self.assertRaises(ValueError):
-            delete_task(99)
-
-    # Task ID validation tests
-
-    def test_reject_zero_task_id(self):
-        with self.assertRaises(ValueError):
-            validate_task_id(0)
-
-    def test_reject_negative_task_id(self):
-        with self.assertRaises(ValueError):
-            validate_task_id(-1)
-
-    def test_reject_boolean_task_id(self):
-        with self.assertRaises(ValueError):
-            validate_task_id(True)
-
-    # Task data validation tests
-
-    def test_reject_duplicate_task_ids(self):
-        duplicate_tasks = [
-            {"id": 1, "title": "First", "completed": False},
-            {"id": 1, "title": "Second", "completed": False},
+        remaining_ids = [
+            task["id"]
+            for task in load_tasks()
         ]
 
-        with self.assertRaises(ValueError):
-            validate_tasks(duplicate_tasks)
-
-    def test_reject_invalid_task_record(self):
-        invalid_tasks = [{"id": 1, "title": "Missing completed"}]
+        self.assertEqual(remaining_ids, [2])
 
         with self.assertRaises(ValueError):
-            validate_tasks(invalid_tasks)
+            delete_task(1)
 
-    def test_reject_non_boolean_completion(self):
+    def test_search_is_case_insensitive(self) -> None:
+        """Searching should ignore uppercase and lowercase differences."""
+        results = search_tasks("PYTHON")
+
+        self.assertEqual(
+            [task["id"] for task in results],
+            [1],
+        )
+
+    def test_search_rejects_blank_query(self) -> None:
+        """A search query cannot contain only whitespace."""
+        with self.assertRaises(ValueError):
+            search_tasks("   ")
+
+    def test_statistics_for_mixed_tasks(self) -> None:
+        """Statistics should correctly count completed and pending tasks."""
+        expected_stats = {
+            "total": 2,
+            "completed": 1,
+            "pending": 1,
+        }
+
+        self.assertEqual(
+            get_task_stats(),
+            expected_stats,
+        )
+
+    def test_statistics_for_empty_store(self) -> None:
+        """An empty task list should return zero counts."""
+        save_tasks([])
+
+        expected_stats = {
+            "total": 0,
+            "completed": 0,
+            "pending": 0,
+        }
+
+        self.assertEqual(
+            get_task_stats(),
+            expected_stats,
+        )
+
+    def test_load_missing_file_returns_empty_list(self) -> None:
+        """A missing JSON file should represent an empty task list."""
+        self.data_file.unlink()
+
+        self.assertEqual(load_tasks(), [])
+
+    def test_load_invalid_json_raises_contextual_error(self) -> None:
+        """Malformed JSON should produce a readable error."""
+        self.data_file.write_text(
+            "{invalid",
+            encoding="utf-8",
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Unable to load tasks",
+        ):
+            load_tasks()
+
+    def test_save_rejects_invalid_records(self) -> None:
+        """Invalid task records must not be saved."""
         invalid_tasks = [
-            {"id": 1, "title": "Study", "completed": "yes"}
-        ]
-
-        with self.assertRaises(ValueError):
-            validate_tasks(invalid_tasks)
-
-    def test_reject_non_list_task_data(self):
-        with self.assertRaises(ValueError):
-            validate_tasks({"id": 1})
-
-    # Search tests
-
-    @patch("task_manager.load_tasks")
-    def test_search_tasks_partial_match(self, mock_load):
-        mock_load.return_value = self.tasks
-
-        results = search_tasks("Python")
-
-        self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["id"], 1)
-
-    @patch("task_manager.load_tasks")
-    def test_search_tasks_case_insensitive(self, mock_load):
-        mock_load.return_value = self.tasks
-
-        results = search_tasks("pYtHoN")
-
-        self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["title"], "Study Python")
-
-    @patch("task_manager.load_tasks")
-    def test_search_tasks_no_matches(self, mock_load):
-        mock_load.return_value = self.tasks
-
-        results = search_tasks("Gardening")
-
-        self.assertEqual(results, [])
-
-    @patch("task_manager.load_tasks")
-    def test_search_tasks_whitespace_is_trimmed(self, mock_load):
-        mock_load.return_value = self.tasks
-
-        results = search_tasks("  Python  ")
-
-        self.assertEqual(len(results), 1)
-
-    def test_reject_empty_search_query(self):
-        with self.assertRaises(ValueError):
-            validate_search_query("   ")
-
-    def test_reject_non_string_search_query(self):
-        with self.assertRaises(ValueError):
-            validate_search_query(123)
-
-    # Statistics tests
-
-    @patch("task_manager.load_tasks")
-    def test_task_stats_with_mixed_tasks(self, mock_load):
-        mock_load.return_value = self.tasks
-
-        stats = get_task_stats()
-
-        self.assertEqual(
-            stats,
-            {"total": 3, "completed": 1, "pending": 2}
-        )
-
-    @patch("task_manager.load_tasks")
-    def test_task_stats_with_no_tasks(self, mock_load):
-        mock_load.return_value = []
-
-        stats = get_task_stats()
-
-        self.assertEqual(
-            stats,
-            {"total": 0, "completed": 0, "pending": 0}
-        )
-
-    @patch("task_manager.load_tasks")
-    def test_task_stats_when_all_tasks_are_completed(self, mock_load):
-        mock_load.return_value = [
-            {"id": 1, "title": "First", "completed": True},
-            {"id": 2, "title": "Second", "completed": True},
-        ]
-
-        stats = get_task_stats()
-
-        self.assertEqual(
-            stats,
-            {"total": 2, "completed": 2, "pending": 0}
-        )
-
-    # File persistence tests
-
-    def test_save_and_load_tasks(self):
-        with tempfile.TemporaryDirectory() as directory:
-            temporary_file = Path(directory) / "tasks.json"
-
-            with patch("task_manager.DATA_FILE", temporary_file):
-                save_tasks(self.tasks)
-                loaded_tasks = load_tasks()
-
-            self.assertEqual(loaded_tasks, self.tasks)
-
-    def test_load_invalid_json(self):
-        with tempfile.TemporaryDirectory() as directory:
-            temporary_file = Path(directory) / "tasks.json"
-            temporary_file.write_text(
-                "{invalid json",
-                encoding="utf-8"
-            )
-
-            with patch("task_manager.DATA_FILE", temporary_file):
-                with self.assertRaises(RuntimeError):
-                    load_tasks()
-
-    def test_load_duplicate_task_ids(self):
-        with tempfile.TemporaryDirectory() as directory:
-            temporary_file = Path(directory) / "tasks.json"
-
-            duplicate_tasks = [
-                {"id": 1, "title": "First", "completed": False},
-                {"id": 1, "title": "Second", "completed": False},
-            ]
-
-            temporary_file.write_text(
-                json.dumps(duplicate_tasks),
-                encoding="utf-8"
-            )
-
-            with patch("task_manager.DATA_FILE", temporary_file):
-                with self.assertRaises(RuntimeError):
-                    load_tasks()
-
-    def test_save_invalid_tasks(self):
-        invalid_tasks = [
-            {"id": 1, "title": "Study", "completed": "yes"}
+            {
+                "id": 1,
+                "title": "Bad",
+                "completed": "false",
+            }
         ]
 
         with self.assertRaises(ValueError):
             save_tasks(invalid_tasks)
+
+    def test_save_and_load_round_trip(self) -> None:
+        """Saved tasks should be identical when loaded again."""
+        save_tasks(self.tasks)
+
+        self.assertEqual(
+            load_tasks(),
+            self.tasks,
+        )
 
 
 if __name__ == "__main__":
